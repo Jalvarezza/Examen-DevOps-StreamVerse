@@ -6,9 +6,9 @@ WORKDIR /app
 COPY pom.xml ./
 RUN mvn -B dependency:go-offline
 
-# Aprovechamos la cache de Docker bajando primero las dependencias
+# Copiamos el código fuente y ejecutamos pruebas unitarias + empaquetado dentro del contenedor
 COPY src ./src
-RUN mvn -B package -DskipTests
+RUN mvn -B clean test package
 
 # 2. Stage de Runtime: JRE ligero para ejecucion
 FROM eclipse-temurin:21-jre-alpine
