@@ -5,7 +5,6 @@ on:
     branches:
       - develop
       - main
-      - feature/compliace-security
   pull_request:
     branches:
       - develop
@@ -92,7 +91,7 @@ jobs:
           -Dsonar.host.url=https://sonarcloud.io
           -Dsonar.qualitygate.wait=true
 
-      - name: Construir imagen Docker
+      - name: Construir imagen Docker (incluye pruebas unitarias en contenedor)
         run: docker build -t duoc/caso03-reproduccion:${{ github.sha }} .
 
       - name: Levantar microservicio con Docker Compose
@@ -107,7 +106,7 @@ jobs:
 
             if [ "$STATUS" = "healthy" ]; then
               echo "Microservicio funcionando correctamente"
-              exit 0
+              break
             fi
 
             if [ "$STATUS" = "unhealthy" ]; then
@@ -116,13 +115,30 @@ jobs:
               exit 1
             fi
 
+            if [ "$i" -eq 12 ]; then
+              echo "Tiempo de espera agotado"
+              docker compose logs
+              exit 1
+            fi
+
             echo "Esperando inicio del microservicio..."
             sleep 10
           done
 
-          echo "Tiempo de espera agotado"
-          docker compose logs
-          exit 1
+      - name: Iniciar sesion en Docker Hub
+        if: github.event_name != 'pull_request'
+        uses: docker/login-action@v3
+        with:
+          username: ${{ secrets.DOCKERHUB_USERNAME }}
+          password: ${{ secrets.DOCKERHUB_TOKEN }}
+
+      - name: Etiquetar y publicar imagen en Docker Hub
+        if: github.event_name != 'pull_request'
+        run: |
+          docker tag duoc/caso03-reproduccion:${{ github.sha }} ${{ secrets.DOCKERHUB_USERNAME }}/streamverse-api:${{ github.sha }}
+          docker tag duoc/caso03-reproduccion:${{ github.sha }} ${{ secrets.DOCKERHUB_USERNAME }}/streamverse-api:latest
+          docker push ${{ secrets.DOCKERHUB_USERNAME }}/streamverse-api:${{ github.sha }}
+          docker push ${{ secrets.DOCKERHUB_USERNAME }}/streamverse-api:latest
 
   deploy:
     needs: [security-audit, build-and-test]
