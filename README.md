@@ -742,3 +742,19 @@ Uno de los aprendizajes más valiosos estuvo en resolver los problemas técnicos
 
 Finalmente, implementar la capa de observabilidad con Prometheus y Grafana me demostró lo clave que es monitorear una aplicación una vez desplegada, ya que permite ver en tiempo real su comportamiento y consumo de recursos. Destaco también la buena coordinación en equipo para dividir los bloques, apoyarnos con las configuraciones del repositorio y sacar adelante toda la evaluación de forma ordenada.
 
+
+## Estrategia de Ramificación y Flujo de Trabajo Colaborativo
+
+El proyecto implementa un flujo basado en **GitFlow** para garantizar la trazabilidad, la revisión por pares y la estabilidad de los despliegues automatizados:
+
+| Rama | Propósito | Origen | Destino (Merge) |
+| :--- | :--- | :--- | :--- |
+| `main` | Código estable listo para producción. Protegida contra *push* directo. | `develop` / `hotfix/*` | — |
+| `develop` | Rama principal de integración continua y pruebas previas a producción. | `main` | `main` |
+| `feature/*` | Desarrollo de nuevas funcionalidades, pipelines o mejoras de documentación. | `develop` | `develop` |
+| `hotfix/*` | Correcciones críticas o ajustes urgentes detectados sobre la versión estable. | `main` | `main` y `develop` |
+
+### Políticas de Integración y Calidad
+* **Pull Requests obligatorios:** Ningún cambio se integra directamente a `develop` o `main`; todo avance requiere un Pull Request descriptivo revisado y aprobado.
+* **Validación automatizada (CI):** Cada Pull Request ejecuta auditoría de seguridad (Gitleaks y Trivy), pruebas unitarias con cobertura JaCoCo, análisis estático en SonarCloud (*Quality Gate*) y verificación de salud del contenedor con Docker Compose.
+* **Publicación continua de artefactos:** Al aprobarse los cambios en `develop` o `main`, el pipeline construye y publica automáticamente la imagen Docker versionada en Docker Hub (`j4lvarez/streamverse-api`).

@@ -5,7 +5,6 @@ on:
     branches:
       - develop
       - main
-      - feature/compliace-security
   pull_request:
     branches:
       - develop
@@ -92,7 +91,7 @@ jobs:
           -Dsonar.host.url=https://sonarcloud.io
           -Dsonar.qualitygate.wait=true
 
-      - name: Construir imagen Docker
+      - name: Construir imagen Docker (incluye pruebas unitarias en contenedor)
         run: docker build -t duoc/caso03-reproduccion:${{ github.sha }} .
 
       - name: Levantar microservicio con Docker Compose
@@ -107,7 +106,7 @@ jobs:
 
             if [ "$STATUS" = "healthy" ]; then
               echo "Microservicio funcionando correctamente"
-              exit 0
+              break
             fi
 
             if [ "$STATUS" = "unhealthy" ]; then
@@ -116,13 +115,32 @@ jobs:
               exit 1
             fi
 
+            if [ "$i" -eq 12 ]; then
+              echo "Tiempo de espera agotado"
+              docker compose logs
+              exit 1
+            fi
+
             echo "Esperando inicio del microservicio..."
             sleep 10
           done
 
-          echo "Tiempo de espera agotado"
-          docker compose logs
-          exit 1
+      - name: Iniciar sesion en Docker Hub
+        if: github.event_name != 'pull_request'
+        uses: docker/login-action@9780b0c442fbb1117ed29e0efdff1e18412f7567 # v3.3.0
+        with:
+          username: ${{ secrets.DOCKERHUB_USERNAME }}
+          password: ${{ secrets.DOCKERHUB_TOKEN }}
+
+      - name: Etiquetar y publicar imagen en Docker Hub
+        if: github.event_name != 'pull_request'
+        uses: docker/build-push-action@4f58ea79222b3b9dc2c8bbdd6debcef730109a75 # v6.9.0
+        with:
+          context: .
+          push: true
+          tags: |
+            j4lvarez/streamverse-api:${{ github.sha }}
+            j4lvarez/streamverse-api:latest
 
   deploy:
     needs: [security-audit, build-and-test]
