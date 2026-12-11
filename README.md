@@ -758,3 +758,5 @@ El proyecto implementa un flujo basado en **GitFlow** para garantizar la trazabi
 * **Pull Requests obligatorios:** Ningún cambio se integra directamente a `develop` o `main`; todo avance requiere un Pull Request descriptivo revisado y aprobado.
 * **Validación automatizada (CI):** Cada Pull Request ejecuta auditoría de seguridad (Gitleaks y Trivy), pruebas unitarias con cobertura JaCoCo, análisis estático en SonarCloud (*Quality Gate*) y verificación de salud del contenedor con Docker Compose.
 * **Publicación continua de artefactos:** Al aprobarse los cambios en `develop` o `main`, el pipeline construye y publica automáticamente la imagen Docker versionada en Docker Hub (`j4lvarez/streamverse-api`).
+
+- **Healthcheck:** Disponible en el puerto 8080 mediante el endpoint /actuator/health.
