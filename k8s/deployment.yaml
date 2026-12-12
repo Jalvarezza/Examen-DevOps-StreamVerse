@@ -1,4 +1,4 @@
-﻿apiVersion: apps/v1
+apiVersion: apps/v1
 kind: Deployment
 metadata:
   name: reproduccion-svc
@@ -21,7 +21,7 @@ spec:
     spec:
       containers:
         - name: reproduccion-svc
-          image: ghcr.io/jalvarezza/reproduccion-svc:latest
+          image: j4lvarez/streamverse-api:latest
           imagePullPolicy: Always
           ports:
             - containerPort: 8080
