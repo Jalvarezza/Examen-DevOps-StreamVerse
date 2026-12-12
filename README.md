@@ -758,3 +758,12 @@ El proyecto implementa un flujo basado en **GitFlow** para garantizar la trazabi
 * **Pull Requests obligatorios:** Ningún cambio se integra directamente a `develop` o `main`; todo avance requiere un Pull Request descriptivo revisado y aprobado.
 * **Validación automatizada (CI):** Cada Pull Request ejecuta auditoría de seguridad (Gitleaks y Trivy), pruebas unitarias con cobertura JaCoCo, análisis estático en SonarCloud (*Quality Gate*) y verificación de salud del contenedor con Docker Compose.
 * **Publicación continua de artefactos:** Al aprobarse los cambios en `develop` o `main`, el pipeline construye y publica automáticamente la imagen Docker versionada en Docker Hub (`j4lvarez/streamverse-api`).
+
+
+
+### Reflexión Individual — Jorge Álvarez
+Durante el desarrollo de los bloques de integración continua, calidad y seguridad, comprendí la importancia de automatizar las validaciones desde las primeras etapas del ciclo de vida. La implementación de GitFlow con ramas protegidas y Pull Requests obligatorios permitió mantener la trazabilidad y evitar errores directos en producción. Asimismo, integrar herramientas como Gitleaks, Trivy, JaCoCo y SonarCloud dentro de GitHub Actions demostró cómo el control automatizado de vulnerabilidades y cobertura de código garantiza que solo artefactos confiables y probados dentro de contenedores Docker sean publicados y promovidos hacia el despliegue.
+
+### Declaración de Uso de Inteligencia Artificial
+* **Herramienta utilizada:** Google Gemini.
+* **Propósito y alcance:** Se utilizó como asistente técnico para depurar errores de sintaxis y seguridad en el pipeline de CI/CD (`.github/workflows/ci.yml`), identificar versiones parcheadas frente a vulnerabilidades críticas detectadas por Trivy en `pom.xml`, ajustar la ejecución obligatoria de pruebas unitarias dentro del `Dockerfile` y estructurar la documentación de la estrategia de ramificación en `README.md`. Todo el código y configuración sugerido fue revisado, adaptado y validado manualmente en el repositorio y en los entornos de ejecución.
