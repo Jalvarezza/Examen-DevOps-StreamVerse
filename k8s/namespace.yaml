@@ -1,6 +1,7 @@
-﻿apiVersion: v1
+apiVersion: v1
 kind: Namespace
 metadata:
   name: streamverse
   labels:
     app.kubernetes.io/part-of: streamverse-platform
+    istio-injection: enabled
