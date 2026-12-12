@@ -758,3 +758,778 @@ El proyecto implementa un flujo basado en **GitFlow** para garantizar la trazabi
 * **Pull Requests obligatorios:** Ningún cambio se integra directamente a `develop` o `main`; todo avance requiere un Pull Request descriptivo revisado y aprobado.
 * **Validación automatizada (CI):** Cada Pull Request ejecuta auditoría de seguridad (Gitleaks y Trivy), pruebas unitarias con cobertura JaCoCo, análisis estático en SonarCloud (*Quality Gate*) y verificación de salud del contenedor con Docker Compose.
 * **Publicación continua de artefactos:** Al aprobarse los cambios en `develop` o `main`, el pipeline construye y publica automáticamente la imagen Docker versionada en Docker Hub (`j4lvarez/streamverse-api`).
+
+---
+
+# Examen Transversal - Ingeniería DevOps
+
+## 1. Objetivo del Examen Transversal
+
+El Examen Transversal tiene como objetivo consolidar e integrar
+las implementaciones realizadas durante las tres evaluaciones
+parciales del semestre, incorporando mejoras en la orquestación
+de contenedores, observabilidad, seguridad y automatización
+del despliegue del microservicio de Reproducción de StreamVerse.
+
+## 2. Arquitectura y entorno de implementación
+
+Para esta etapa se reutilizaron las configuraciones desarrolladas
+durante las evaluaciones anteriores, adaptando la infraestructura
+a un entorno reproducible mediante Kubernetes y Docker Desktop.
+
+Adicionalmente, se incorporó un clúster temporal de Kubernetes
+mediante Kind en GitHub Actions, permitiendo automatizar y
+validar el despliegue sin depender de una máquina virtual
+permanente en Azure.
+
+### Tecnologías utilizadas
+
+| Tecnología | Propósito |
+|---|---|
+| Java 21 y Spring Boot | Desarrollo del microservicio |
+| Docker | Contenerización de la aplicación |
+| Docker Hub | Registro de imágenes |
+| Kubernetes | Orquestación de contenedores |
+| Kind | Creación de clústeres Kubernetes |
+| Docker Desktop | Infraestructura local |
+| GitHub Actions | Automatización CI/CD |
+| Spring Boot Actuator | Exposición de métricas y estado de salud |
+| Prometheus | Recolección de métricas |
+| Grafana | Visualización de indicadores |
+| Istio | Gestión y seguridad de comunicaciones |
+| Gitleaks | Detección de secretos |
+| Trivy | Detección de vulnerabilidades |
+| JaCoCo | Cobertura de pruebas |
+| SonarQube Cloud | Análisis de calidad del código |
+
+### Entornos de ejecución
+
+| Entorno | Propósito |
+|---|---|
+| Kubernetes local | Implementación y pruebas de infraestructura y observabilidad |
+| GitHub Actions con Kind | Validación automatizada del despliegue |
+| Docker Hub | Almacenamiento y distribución de imágenes |
+
+El clúster generado mediante GitHub Actions es temporal y se
+utiliza para validar la implementación. No corresponde a un
+entorno permanente de producción.
+
+## 3. Orquestación de contenedores con Kubernetes
+
+Se implementó el despliegue del microservicio en Kubernetes
+mediante Docker Desktop y Kind, reutilizando y adaptando
+los manifiestos de las evaluaciones anteriores.
+
+### Manifiestos implementados
+
+| Archivo | Función |
+|---|---|
+| `k8s/namespace.yaml` | Organización y aislamiento de recursos |
+| `k8s/configmap.yaml` | Configuración del microservicio |
+| `k8s/deployment.yaml` | Administración de réplicas y recursos |
+| `k8s/service.yaml` | Exposición del microservicio mediante NodePort |
+
+### Configuración del despliegue
+
+| Parámetro | Valor |
+|---|---|
+| Namespace | streamverse |
+| Réplicas | 2 |
+| Puerto del contenedor | 8080 |
+| NodePort | 30080 |
+| Registro de imágenes | Docker Hub |
+| Imagen | j4lvarez/streamverse-api |
+| CPU solicitada | 150m |
+| Límite de CPU | 500m |
+| Memoria solicitada | 256Mi |
+| Límite de memoria | 512Mi |
+
+Se mantuvieron las configuraciones de Readiness Probe y
+Liveness Probe para verificar la disponibilidad y el estado
+de salud de los contenedores.
+
+### Pruebas de funcionamiento
+
+| Prueba | Resultado |
+|---|---|
+| Despliegue de dos réplicas | Exitoso |
+| Verificación del endpoint de salud | Estado UP |
+| Escalamiento manual de dos a tres réplicas | Exitoso |
+| Eliminación de un pod | Recuperación automática |
+| Restablecimiento a dos réplicas | Exitoso |
+| Consulta de logs | Exitosa |
+| Exposición de métricas Actuator | Exitosa |
+
+Estas pruebas permitieron comprobar la capacidad de
+Kubernetes para administrar réplicas, escalar el servicio
+y recuperar automáticamente los pods eliminados.
+
+### Verificación mediante comandos
+
+```bash
+kubectl get nodes
+kubectl get pods -n streamverse
+kubectl get deployments -n streamverse
+kubectl get svc -n streamverse
+kubectl logs -n streamverse -l app=reproduccion-svc
+```
+
+Para acceder localmente al microservicio se utilizó:
+
+```bash
+kubectl port-forward svc/reproduccion-svc 8080:80 -n streamverse
+```
+
+Se utilizó port-forward debido a que el acceso directo
+mediante NodePort no respondió en el entorno local.
+
+---
+
+## 4. Observabilidad con Prometheus y Grafana
+
+Se implementó una infraestructura de monitoreo dentro
+del clúster de Kubernetes, utilizando un namespace
+independiente denominado `monitoring`.
+
+A diferencia de la evaluación anterior, Prometheus
+utiliza descubrimiento automático de pods, evitando
+depender de direcciones IP configuradas manualmente.
+
+### Arquitectura de monitoreo
+
+```mermaid
+flowchart LR
+    A[Replica 1 StreamVerse] -->|Actuator| C[Prometheus]
+    B[Replica 2 StreamVerse] -->|Actuator| C
+    C --> D[Grafana]
+    D --> E[Dashboard operacional]
+```
+
+### Configuración de Prometheus
+
+- Intervalo de recolección de métricas: 15 segundos.
+- Intervalo de evaluación: 15 segundos.
+- Descubrimiento automático mediante Kubernetes.
+- Recolección de métricas desde /actuator/prometheus.
+- Identificación individual de cada réplica.
+- Permisos de descubrimiento mediante RBAC.
+- Retención configurada de métricas: 7 días.
+
+Los manifiestos se encuentran versionados en
+`monitoring/k8s/`.
+
+### Dashboard de Grafana
+
+Se implementó un dashboard personalizado y versionado
+en el repositorio, con conexión automática a Prometheus.
+
+| Indicador | Propósito |
+|---|---|
+| Réplicas disponibles | Verificar disponibilidad del servicio |
+| Disponibilidad por réplica | Identificar instancias no disponibles |
+| Uso de CPU del proceso | Detectar posibles problemas de rendimiento |
+| Memoria JVM utilizada | Evaluar el consumo de memoria |
+| Solicitudes HTTP por segundo | Monitorear la actividad del servicio |
+| Errores HTTP 5xx por segundo | Detectar errores internos |
+
+### Decisiones operacionales
+
+| Indicador | Acción ante una anomalía |
+|---|---|
+| Disminución de réplicas disponibles | Revisar pods, eventos y probes |
+| CPU elevada de forma sostenida | Evaluar recursos y escalamiento |
+| Consumo elevado de memoria | Revisar configuración JVM y límites |
+| Aumento de solicitudes HTTP | Evaluar capacidad del servicio |
+| Incremento de errores 5xx | Revisar logs y funcionamiento de la aplicación |
+
+### Resultados verificados
+
+- Prometheus detectó automáticamente las dos réplicas.
+- Ambas instancias presentaron estado UP.
+- Grafana mostró métricas de las dos instancias.
+- Se visualizaron variaciones de CPU y memoria.
+- Se registraron solicitudes HTTP.
+- No se observaron errores HTTP 5xx durante el período
+  de monitoreo verificado.
+
+### Acceso a las herramientas
+
+Prometheus:
+
+```bash
+kubectl port-forward svc/prometheus 9091:9090 -n monitoring
+```
+
+Grafana:
+
+```bash
+kubectl port-forward svc/grafana 3000:3000 -n monitoring
+```
+
+La configuración de monitoreo se encuentra versionada
+para facilitar su reproducción en otros entornos.
+
+El almacenamiento de Prometheus es temporal, por lo que
+no se garantiza la conservación del historial de métricas
+ante la eliminación o recreación de su pod.
+
+---
+
+## 5. Gestión de secretos en Kubernetes
+
+Se implementó la gestión de credenciales de Grafana
+mediante Kubernetes Secret, evitando incorporar usuarios
+y contraseñas directamente en los manifiestos versionados.
+
+### Medidas de seguridad implementadas
+
+- Separación de credenciales y configuración.
+- Utilización de Kubernetes Secret.
+- Inyección de credenciales mediante variables de entorno.
+- Exclusión de credenciales reales del repositorio GitHub.
+- Separación de los recursos de monitoreo mediante namespace.
+- Control de permisos de Prometheus mediante RBAC.
+
+Las credenciales deben configurarse en cada entorno
+antes de realizar el despliegue de Grafana.
+
+Kubernetes Secret permite separar la información sensible
+de los manifiestos, pero no garantiza por sí solo el
+cifrado de los datos almacenados en etcd.
+
+---
+
+## 6. Service Mesh mediante Istio
+
+Se incorporó Istio como capa de gestión y seguridad
+de las comunicaciones entre servicios dentro del clúster
+de Kubernetes.
+
+### Configuración implementada
+
+| Componente | Configuración |
+|---|---|
+| Versión de Istio | 1.32.1 |
+| Namespace de Istio | istio-system |
+| Namespace de aplicación | streamverse |
+| Inyección automática | Habilitada |
+| Proxy de comunicaciones | Envoy |
+| Seguridad de comunicaciones | mTLS |
+| Política de autenticación | PERMISSIVE |
+| Balanceo de carga | ROUND_ROBIN |
+
+### Manifiestos versionados
+
+| Archivo | Propósito |
+|---|---|
+| `k8s/namespace.yaml` | Habilitar la inyección automática de Istio |
+| `k8s/istio/peer-authentication.yaml` | Configurar la política de autenticación |
+| `k8s/istio/destination-rule.yaml` | Configurar cifrado y balanceo de tráfico |
+
+### Arquitectura de comunicaciones
+
+```mermaid
+flowchart LR
+    A[Cliente dentro de la malla] --> B[Proxy Envoy cliente]
+    B -->|mTLS| C[Proxy Envoy replica 1]
+    B -->|mTLS| D[Proxy Envoy replica 2]
+    C --> E[Microservicio replica 1]
+    D --> F[Microservicio replica 2]
+```
+
+### Validación de Istio
+
+Se verificó la instalación y el funcionamiento de los
+proxies Envoy mediante los siguientes comandos:
+
+```bash
+istioctl version
+istioctl proxy-status
+istioctl analyze -n streamverse
+kubectl get pods -n streamverse
+kubectl get destinationrule,peerauthentication -n streamverse
+```
+
+Los resultados permitieron comprobar:
+
+- Dos pods en estado Running con disponibilidad 2/2.
+- Proxies Envoy registrados en el plano de control.
+- Ausencia de problemas de validación en Istio.
+- Comunicación exitosa entre servicios.
+- Continuidad del monitoreo mediante Prometheus y Grafana.
+
+### Validación de mTLS y balanceo de carga
+
+Se creó temporalmente un pod de prueba denominado
+`istio-test`, desde el cual se realizaron solicitudes
+HTTP al microservicio de Reproducción.
+
+Mediante las métricas internas de Envoy se verificó
+la distribución de solicitudes entre ambas réplicas.
+
+| Indicador | Resultado |
+|---|---|
+| Solicitudes realizadas | 21 |
+| Solicitudes recibidas por la primera réplica | 11 |
+| Solicitudes recibidas por la segunda réplica | 10 |
+| Código de respuesta HTTP | 200 |
+| Política de seguridad observada | mutual_tls |
+
+La distribución obtenida es consistente con la estrategia
+de balanceo ROUND_ROBIN configurada.
+
+La métrica `connection_security_policy="mutual_tls"`
+permitió comprobar que las solicitudes observadas
+utilizaron comunicaciones cifradas mediante mTLS.
+
+Se mantuvo la política PERMISSIVE para permitir la
+compatibilidad con las herramientas de monitoreo.
+Esta configuración admite conexiones cifradas y no
+cifradas, por lo que no exige mTLS para todo el tráfico.
+
+Una vez finalizadas las pruebas, se eliminó el pod
+temporal `istio-test`, manteniendo operativas las
+dos réplicas del microservicio.
+
+### Resultados
+
+La incorporación de Istio permitió implementar y
+validar una capa adicional de seguridad, distribución
+de tráfico y observabilidad de las comunicaciones,
+sin modificar el código fuente del microservicio.
+
+---
+
+## 7. Integración con AWS CloudWatch
+
+Se implementó la integración entre el clúster local de
+Kubernetes y AWS CloudWatch, utilizando AWS CLI y las
+credenciales temporales proporcionadas por AWS Academy.
+
+El objetivo de esta integración es disponer de indicadores
+de disponibilidad del microservicio en una plataforma
+de monitoreo externa al clúster.
+
+### Configuración implementada
+
+| Parámetro | Configuración |
+|---|---|
+| Plataforma | AWS CloudWatch |
+| Región | us-east-1 |
+| Namespace | StreamVerse/Kubernetes |
+| Herramienta de conexión | AWS CLI |
+| Automatización | PowerShell |
+| Intervalo de publicación | 60 segundos |
+| Autenticación | Credenciales temporales de AWS Academy |
+
+### Métricas implementadas
+
+| Métrica | Descripción | Valor observado |
+|---|---|---|
+| AvailableReplicas | Réplicas disponibles | 2 |
+| DesiredReplicas | Réplicas deseadas | 2 |
+| UnavailableReplicas | Réplicas no disponibles | 0 |
+
+### Automatización de métricas
+
+Se desarrolló el script:
+
+`monitoring/cloudwatch/publish-metrics.ps1`
+
+Este script consulta directamente el estado del Deployment
+mediante kubectl, procesa los resultados y publica las
+métricas correspondientes en AWS CloudWatch.
+
+### Flujo de integración
+
+```mermaid
+flowchart LR
+    A[Kubernetes] --> B[Consulta mediante kubectl]
+    B --> C[Script PowerShell]
+    C --> D[AWS CLI]
+    D --> E[AWS CloudWatch]
+    E --> F[Visualizacion de metricas]
+```
+
+### Ejecución del script
+
+Una vez configuradas las credenciales de AWS y verificada
+la conexión con Kubernetes, se puede ejecutar:
+
+```powershell
+powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\monitoring\cloudwatch\publish-metrics.ps1 -IntervalSeconds 60 -Iterations 5
+```
+
+El script incorpora validaciones para detectar errores
+al consultar Kubernetes o publicar información en AWS.
+
+### Resultados obtenidos
+
+- Autenticación exitosa mediante AWS Academy.
+- Publicación de métricas reales del clúster local.
+- Creación del namespace personalizado en CloudWatch.
+- Visualización de las tres métricas implementadas.
+- Validación del envío periódico de información.
+- Versionamiento del script en GitHub.
+
+### Seguridad y limitaciones
+
+Las credenciales de AWS no se incorporan al código
+fuente ni a los archivos versionados.
+
+La publicación de métricas depende de la vigencia de
+las credenciales temporales y de la ejecución del script.
+
+No se implementó un agente permanente de CloudWatch.
+Se utilizó un mecanismo de publicación periódica para
+controlar el consumo de recursos y presupuesto académico.
+
+---
+
+## 8. Pipeline CI/CD del Examen Transversal
+
+Se reutilizó el pipeline de integración continua
+desarrollado durante las evaluaciones anteriores,
+incorporando la publicación de imágenes en Docker Hub
+y adaptando el despliegue continuo a Kubernetes.
+
+### Archivos de automatización
+
+| Archivo | Responsabilidad |
+|---|---|
+| `.github/workflows/ci.yml` | Integración continua, seguridad, pruebas y publicación |
+| `.github/workflows/cd-k8s.yml` | Despliegue y validación en Kubernetes |
+| `audit/security-audit.sh` | Auditoría automatizada de seguridad |
+| `Dockerfile` | Construcción de la imagen del microservicio |
+| `docker-compose.yml` | Orquestación y validación previa del contenedor |
+
+### Integración continua (CI)
+
+El pipeline contempla las siguientes etapas:
+
+1. Auditoría de seguridad mediante Gitleaks y Trivy.
+2. Configuración del entorno Java 21.
+3. Compilación y ejecución de pruebas automatizadas.
+4. Verificación de cobertura mediante JaCoCo.
+5. Análisis de calidad mediante SonarQube Cloud,
+   según las condiciones configuradas.
+6. Construcción de la imagen Docker.
+7. Despliegue de prueba mediante Docker Compose.
+8. Verificación del estado saludable del microservicio.
+9. Publicación de la imagen en Docker Hub para los
+   eventos push configurados.
+
+### Despliegue continuo (CD)
+
+Se modificó el workflow `cd-k8s.yml` para eliminar
+la dependencia de la infraestructura anterior en Azure
+y la publicación duplicada de imágenes en GHCR.
+
+La nueva implementación utiliza un runner de GitHub
+Actions con un clúster temporal de Kubernetes
+mediante Kind.
+
+### Etapas del despliegue
+
+1. Descarga del código fuente.
+2. Creación del clúster Kubernetes.
+3. Instalación de Istio.
+4. Aplicación de los manifiestos de Kubernetes.
+5. Aplicación de las políticas de Istio.
+6. Verificación del rollout del Deployment.
+7. Validación de la configuración de Istio.
+8. Verificación de los recursos desplegados.
+9. Comprobación del endpoint de salud.
+10. Generación de diagnósticos en caso de fallos.
+
+### Flujo integrado CI/CD
+
+```mermaid
+flowchart TD
+    A[Push o Pull Request] --> B[Gitleaks y Trivy]
+    B --> C{Auditoria aprobada?}
+    C -->|No| X[Pipeline detenido]
+    C -->|Si| D[Pruebas y JaCoCo]
+    D --> E{Pruebas aprobadas?}
+    E -->|No| X
+    E -->|Si| F[SonarQube cuando corresponde]
+    F --> G{Controles aprobados?}
+    G -->|No| X
+    G -->|Si| H[Construccion Docker]
+    H --> I[Docker Compose y Healthcheck]
+    I --> J{Servicio saludable?}
+    J -->|No| X
+    J -->|Si| K{Evento push?}
+    K -->|No| Y[Validacion CI completada]
+    K -->|Si| L[Publicacion Docker Hub]
+    L --> M{Rama main?}
+    M -->|No| Y
+    M -->|Si| N[Creacion cluster Kind]
+    N --> O[Instalacion Istio]
+    O --> P[Despliegue Kubernetes]
+    P --> Q[Verificacion rollout y salud]
+    Q --> R[Validacion CD completada]
+```
+
+### Trazabilidad de imágenes
+
+Las imágenes publicadas en Docker Hub utilizan las
+siguientes etiquetas:
+
+- SHA del commit: permite identificar una versión
+  específica del código fuente.
+- latest: permite utilizar la imagen publicada más
+  recientemente con dicha etiqueta.
+
+Durante la validación independiente del CD en la rama
+feature/k8s-monitoring se utilizó la imagen pública
+latest.
+
+Para la ejecución integrada desde main, el workflow
+está configurado para utilizar la imagen identificada
+mediante el SHA del commit.
+
+### Resultados de validación del CD
+
+| Etapa | Resultado |
+|---|---|
+| Creación del clúster Kind | Aprobada |
+| Instalación de Istio | Aprobada |
+| Despliegue del microservicio | Aprobada |
+| Validación de Istio | Aprobada |
+| Verificación de recursos | Aprobada |
+| Health Check | Aprobada |
+| Diagnósticos de fallos | Omitidos al no existir fallos |
+
+La ejecución independiente del pipeline CD fue
+validada exitosamente en el fork de Pamela Albanese.
+
+- Rama: feature/k8s-monitoring.
+- Commit: adb768d.
+- Duración del workflow: 1 minuto y 59 segundos.
+- Resultado: exitoso.
+
+### Alcance y limitaciones
+
+El pipeline permite validar automáticamente el
+despliegue en un clúster temporal de Kubernetes.
+
+No corresponde a un despliegue permanente en
+producción ni actualiza el clúster local de Docker Desktop.
+
+Prometheus, Grafana y la integración con CloudWatch
+fueron implementados y validados de manera independiente
+en el entorno local.
+
+La ejecución independiente del CD no sustituye los
+controles de seguridad y calidad del pipeline CI.
+
+La validación completa del flujo integrado CI/CD en
+el repositorio original queda pendiente de la
+integración mediante Pull Request.
+
+---
+
+## 9. Seguridad, calidad y cumplimiento
+
+Durante el Examen Transversal se conservaron los
+controles de seguridad y calidad implementados durante
+las evaluaciones anteriores, incorporando nuevas
+medidas a nivel de infraestructura y comunicaciones.
+
+### Controles implementados
+
+| Control | Herramienta | Propósito |
+|---|---|---|
+| Detección de secretos | Gitleaks | Prevenir la exposición de credenciales |
+| Análisis de vulnerabilidades | Trivy | Detectar vulnerabilidades críticas |
+| Pruebas automatizadas | JUnit | Verificar el funcionamiento del código |
+| Cobertura de pruebas | JaCoCo | Controlar la cobertura del código |
+| Calidad del código | SonarQube Cloud | Verificar el cumplimiento del Quality Gate |
+| Validación del contenedor | Docker Healthcheck | Comprobar el funcionamiento del servicio |
+| Gestión de credenciales | Kubernetes Secret | Separar información sensible |
+| Control de permisos | RBAC | Limitar el acceso a recursos de Kubernetes |
+| Seguridad de comunicaciones | Istio y mTLS | Cifrar comunicaciones dentro de la malla |
+| Disponibilidad | Kubernetes Probes | Detectar problemas de funcionamiento |
+| Monitoreo | Prometheus, Grafana y CloudWatch | Detectar anomalías operacionales |
+
+### Controles previos al despliegue
+
+El pipeline integrado establece dependencias entre
+las etapas de auditoría, compilación, pruebas y
+despliegue.
+
+Si una etapa obligatoria falla, las etapas que
+dependen de ella no deben ejecutarse.
+
+La validación mediante Docker Compose y Healthcheck
+permite comprobar el funcionamiento del microservicio
+antes de publicar la imagen y ejecutar el despliegue
+en Kubernetes.
+
+Estas verificaciones constituyen pruebas de aceptación
+técnica del servicio, pero no reemplazan una suite
+completa de pruebas de aceptación funcional.
+
+### Políticas de revisión y aprobación
+
+Se mantiene la estrategia GitFlow y la integración
+mediante Pull Requests como mecanismo de revisión
+y trazabilidad de los cambios.
+
+La configuración efectiva de las reglas de protección
+y aprobación debe verificarse en el repositorio original.
+
+El nuevo workflow CD no incorpora actualmente una
+aprobación manual mediante GitHub Environments.
+
+### Limitaciones y oportunidades de mejora
+
+- Implementar almacenamiento persistente para las
+  herramientas de monitoreo.
+- Incorporar una plataforma centralizada de logs.
+- Automatizar el despliegue de toda la infraestructura
+  de observabilidad desde GitHub Actions.
+- Implementar una publicación permanente de métricas
+  hacia AWS CloudWatch.
+- Evaluar la aplicación de una política mTLS STRICT.
+- Incorporar pruebas de aceptación funcional adicionales.
+- Restablecer la aprobación manual para despliegues
+  en un futuro entorno permanente de producción.
+
+---
+
+## 10. Trazabilidad y trabajo colaborativo
+
+Durante el Examen Transversal se mantuvo la estrategia
+de trabajo colaborativo basada en GitFlow.
+
+Las implementaciones se desarrollaron en ramas
+independientes, utilizando commits descriptivos para
+facilitar la revisión y trazabilidad de los cambios.
+
+### Distribución de responsabilidades
+
+| Integrante | Responsabilidades |
+|---|---|
+| Jorge Alvarez | GitFlow, integración continua, pruebas, seguridad, calidad del código y publicación de imágenes en Docker Hub |
+| Pamela Albanese | Kubernetes, observabilidad, gestión de secretos, Istio, mTLS, AWS CloudWatch, adaptación del CD y documentación de estas implementaciones |
+
+### Registro de implementaciones
+
+| Commit | Implementación |
+|---|---|
+| `5b7e001` | Adaptación de la imagen Docker Hub en Kubernetes |
+| `cc6263c` | Implementación de Prometheus en Kubernetes |
+| `e8f468f` | Implementación de Grafana, dashboard y gestión de secretos |
+| `75d71bb` | Implementación de Istio, mTLS y balanceo de carga |
+| `992f1ee` | Automatización de métricas hacia AWS CloudWatch |
+| `adb768d` | Activación y validación del pipeline CD en GitHub Actions |
+
+### Gestión de permisos y continuidad del trabajo
+
+Debido a las limitaciones de permisos de escritura
+en el repositorio original, se utilizó un fork para
+continuar con el desarrollo y versionamiento de las
+implementaciones correspondientes a Kubernetes
+y observabilidad.
+
+Repositorio original:
+
+https://github.com/Jalvarezza/Examen-DevOps-StreamVerse
+
+Fork utilizado:
+
+https://github.com/PamelaAlbaneseZu/Examen-DevOps-StreamVerse
+
+Rama de trabajo:
+
+`feature/k8s-monitoring`
+
+Esta estrategia permitió continuar con el desarrollo,
+respaldar los cambios y validar el pipeline CD sin
+modificar directamente las ramas principales del
+repositorio original.
+
+La integración definitiva se realizará mediante
+Pull Request y revisión por parte del equipo.
+
+### Evidencias verificables
+
+Las implementaciones pueden verificarse mediante:
+
+- Historial de commits.
+- Manifiestos de Kubernetes.
+- Configuraciones de Prometheus y Grafana.
+- Dashboard versionado.
+- Manifiestos de Istio.
+- Script de integración con AWS CloudWatch.
+- Archivos de GitHub Actions.
+- Registros de ejecución de los pipelines.
+- Demostración del funcionamiento de la infraestructura.
+
+---
+
+## 11. Declaración de uso de inteligencia artificial
+
+Durante el desarrollo del Examen Transversal se utilizó
+ChatGPT como herramienta de apoyo para comprender
+conceptos, generar y revisar configuraciones, interpretar
+errores, proponer soluciones técnicas y organizar
+la documentación del proyecto.
+
+Las configuraciones propuestas fueron ejecutadas,
+revisadas y validadas mediante pruebas en los
+entornos correspondientes.
+
+El uso de inteligencia artificial permitió complementar
+el aprendizaje y apoyar la resolución de problemas
+durante la implementación, manteniendo la responsabilidad
+de los integrantes sobre las decisiones técnicas,
+los resultados obtenidos y la comprensión de las
+soluciones presentadas.
+
+---
+
+## 12. Reflexiones individuales
+
+### Reflexión personal - Pamela Albanese - 12/12/2026
+
+Al finalizar este Examen Transversal, considero que
+he logrado comprender mucho mejor cómo se relacionan
+las distintas herramientas que fuimos utilizando
+durante el semestre.
+
+En esta oportunidad tuve que enfrentarme de manera
+más independiente a la implementación de Kubernetes,
+Prometheus, Grafana, Istio y AWS CloudWatch, lo que
+me permitió entender conceptos que anteriormente
+conocía principalmente desde la teoría.
+
+Una de las cosas que más destaco es que, durante
+el desarrollo, surgieron varios problemas relacionados
+con permisos, configuraciones, credenciales y
+comunicación entre herramientas. Si bien resolverlos
+requirió bastante tiempo, considero que fueron parte
+importante del aprendizaje.
+
+También pude comprender que no siempre es necesario
+comenzar nuevamente desde cero cuando una solución
+presenta dificultades, sino que es posible reutilizar
+lo que ya tenemos, adaptar las configuraciones y
+buscar alternativas que nos permitan continuar.
+
+Me quedo con la importancia de la automatización,
+la seguridad y el monitoreo dentro del desarrollo
+de software, entendiendo que no basta con que una
+aplicación funcione, sino que también debemos ser
+capaces de desplegarla, observar su comportamiento
+y responder ante posibles fallos.
+
+Finalmente, considero que esta asignatura me permitió
+adquirir conocimientos prácticos que complementan
+mi formación como Ingeniera en Informática y que
+espero seguir fortaleciendo durante mi desarrollo
+profesional.
+
+### Reflexión personal - Jorge Alvarez - 12/12/2026
